@@ -1,13 +1,12 @@
 package org.example.tp4desamouhhajar.jsf;
 
-import org.example.hajarsamouh.llm.LlmClient;
-
 import jakarta.faces.application.FacesMessage;
 import jakarta.faces.context.FacesContext;
 import jakarta.faces.model.SelectItem;
 import jakarta.faces.view.ViewScoped;
 import jakarta.inject.Inject;
 import jakarta.inject.Named;
+import org.example.tp4desamouhhajar.llm.LlmClient;
 
 import java.io.Serializable;
 import java.util.ArrayList;

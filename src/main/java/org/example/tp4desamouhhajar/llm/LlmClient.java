@@ -1,49 +1,65 @@
-package org.example.hajarsamouh.llm;
+package org.example.tp4desamouhhajar.llm;
 
 import dev.langchain4j.data.message.SystemMessage;
 import dev.langchain4j.memory.ChatMemory;
 import dev.langchain4j.memory.chat.MessageWindowChatMemory;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.googleai.GoogleAiGeminiChatModel;
+import dev.langchain4j.rag.DefaultRetrievalAugmentor;
+import dev.langchain4j.rag.RetrievalAugmentor;
+import dev.langchain4j.rag.query.router.LanguageModelQueryRouter;
+import dev.langchain4j.rag.query.router.QueryRouter;
 import dev.langchain4j.service.AiServices;
+import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.Dependent;
+import jakarta.inject.Inject;
 
 import java.io.Serializable;
+import java.time.Duration;
 
 /**
- * Classe "métier" liée au LLM choisi (Gemini), qui s'appuie sur LangChain4j.
- * De portée dependent : l'instance est supprimée quand l'instance du backing bean est supprimée.
- * Implémente Serializable car le backing bean (portée view) est Serializable.
+ * Classe "métier" liée au LLM (Gemini), qui s'appuie sur LangChain4j.
+ * De portée dependent : une instance par backing bean (donc par conversation), avec sa propre mémoire.
+ * Fonctionnalité de RAG utilisée : routage entre 2 sources PDF (LanguageModelQueryRouter).
  */
 @Dependent
 public class LlmClient implements Serializable {
 
+    @Inject
+    private RagService ragService;
+
     /** Le rôle que l'utilisateur choisit pour l'assistant IA. */
     private String systemRole;
 
-    /** Interface qui décrit les interactions avec le LLM (implémentée par LangChain4j). */
     private Assistant assistant;
-
-    /** Mémoire qui garde l'historique de la conversation. */
     private ChatMemory chatMemory;
 
-    public LlmClient() {
-        // Clé secrète de l'API, lue dans la variable d'environnement.
+    @PostConstruct
+    void init() {
+        // Clé secrète de l'API, lue dans la variable d'environnement
         String apiKey = System.getenv("GEMINI_KEY");
 
-        // Le modèle (LLM) créé avec le builder.
         ChatModel model = GoogleAiGeminiChatModel.builder()
                 .apiKey(apiKey)
                 .modelName("gemini-3.5-flash")
+                .timeout(Duration.ofSeconds(180))
+                .maxRetries(3)
+                .logRequestsAndResponses(true)
                 .build();
 
-        // Mémoire de la conversation : garde les derniers messages.
         this.chatMemory = MessageWindowChatMemory.withMaxMessages(20);
 
-        // Création de l'assistant (service IA) avec la mémoire.
+        // Fonctionnalité : le LLM choisit la source (cours ou cuisine) la mieux adaptée à la question
+        QueryRouter queryRouter = new LanguageModelQueryRouter(model, ragService.getSources());
+
+        RetrievalAugmentor retrievalAugmentor = DefaultRetrievalAugmentor.builder()
+                .queryRouter(queryRouter)
+                .build();
+
         this.assistant = AiServices.builder(Assistant.class)
                 .chatModel(model)
                 .chatMemory(chatMemory)
+                .retrievalAugmentor(retrievalAugmentor)
                 .build();
     }
 
@@ -60,7 +76,7 @@ public class LlmClient implements Serializable {
     }
 
     /**
-     * Envoie une question au LLM et retourne sa réponse.
+     * Envoie une question au LLM (avec RAG) et retourne sa réponse.
      *
      * @param prompt la question de l'utilisateur.
      * @return la réponse du LLM.

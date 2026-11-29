@@ -1,4 +1,4 @@
-package org.example.hajarsamouh.llm;
+package org.example.tp4desamouhhajar.llm;
 
 /**
  * Interface du "service IA" de LangChain4j.
