@@ -9,6 +9,8 @@ import dev.langchain4j.rag.DefaultRetrievalAugmentor;
 import dev.langchain4j.rag.RetrievalAugmentor;
 import dev.langchain4j.rag.query.router.LanguageModelQueryRouter;
 import dev.langchain4j.rag.query.router.QueryRouter;
+import dev.langchain4j.rag.query.transformer.CompressingQueryTransformer;
+import dev.langchain4j.rag.query.transformer.QueryTransformer;
 import dev.langchain4j.service.AiServices;
 import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.Dependent;
@@ -20,7 +22,9 @@ import java.time.Duration;
 /**
  * Classe "métier" liée au LLM (Gemini), qui s'appuie sur LangChain4j.
  * De portée dependent : une instance par backing bean (donc par conversation), avec sa propre mémoire.
- * Fonctionnalité de RAG utilisée : routage entre 2 sources PDF (LanguageModelQueryRouter).
+ * Fonctionnalités de RAG utilisées :
+ * - transformation de la question (CompressingQueryTransformer),
+ * - routage entre 2 sources PDF (LanguageModelQueryRouter).
  */
 @Dependent
 public class LlmClient implements Serializable {
@@ -41,7 +45,7 @@ public class LlmClient implements Serializable {
 
         ChatModel model = GoogleAiGeminiChatModel.builder()
                 .apiKey(apiKey)
-                .modelName("gemini-3.5-flash")
+                .modelName("gemini-3.5-flash-lite")
                 .timeout(Duration.ofSeconds(180))
                 .maxRetries(3)
                 .logRequestsAndResponses(true)
@@ -49,10 +53,15 @@ public class LlmClient implements Serializable {
 
         this.chatMemory = MessageWindowChatMemory.withMaxMessages(20);
 
-        // Fonctionnalité : le LLM choisit la source (cours ou cuisine) la mieux adaptée à la question
+        // Fonctionnalité 1 : le LLM reformule la question en une question autonome,
+        // en tenant compte de l'historique de la conversation
+        QueryTransformer queryTransformer = new CompressingQueryTransformer(model);
+
+        // Fonctionnalité 2 : le LLM choisit la source (cours ou cuisine) la mieux adaptée à la question
         QueryRouter queryRouter = new LanguageModelQueryRouter(model, ragService.getSources());
 
         RetrievalAugmentor retrievalAugmentor = DefaultRetrievalAugmentor.builder()
+                .queryTransformer(queryTransformer)
                 .queryRouter(queryRouter)
                 .build();
 
